@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Security Login Validator</title>
+<style>
+body {
+    font-family: Arial;
+    background: linear-gradient(135deg,#1e3c72,#2a5298);
+    padding:40px;
+    color:white;
+}
+.card {
+    background:#ffffff;
+    color:#333;
+    padding:25px;
+    border-radius:10px;
+    max-width:700px;
+    margin:auto;
+}
+h2 { color:#1e3c72; }
+
+input {
+    width:100%;
+    padding:10px;
+    margin-bottom:10px;
+}
+button {
+    background:#1e3c72;
+    color:white;
+    border:none;
+    padding:10px 20px;
+    border-radius:5px;
+}
+
+.lock {
+    background:#ffdddd;
+    color:#b30000;
+    padding:12px;
+    border-radius:6px;
+    font-weight:bold;
+    margin-top:10px;
+}
+
+.success { color:green; font-weight:bold; }
+
+table {
+    width:100%;
+    border-collapse:collapse;
+    margin-top:15px;
+}
+th, td {
+    border:1px solid #ccc;
+    padding:8px;
+}
+th { background:#f0f0f0; }
+
+.history {
+    background:#f7f9fc;
+    padding:15px;
+    border-radius:8px;
+    margin-top:20px;
+}
+#clearHistory {
+    background:#b30000;
+    margin-top:10px;
+}
+</style>
+</head>
+
+<body>
+<div class="card">
+<h2>Binary Login Security Validator</h2>
+
+<form id="loginForm">
+<input id="password" placeholder="Enter binary password">
+<button>Login</button>
+</form>
+
+<div id="resultBox"></div>
+
+<button id="clearHistory">Clear History</button>
+
+<h3>Mealy Live Feedback</h3>
+<table>
+<thead>
+<tr>
+<th>Bit #</th>
+<th>Input</th>
+<th>Mealy Output</th>
+</tr>
+</thead>
+<tbody id="mealyTable"></tbody>
+</table>
+
+<div class="history">
+<h3>Attempt History</h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Input</th>
+<th>Moore Output</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody></tbody>
+</table>
+</div>
+</div>
+
+<script>
+const input = document.getElementById("password");
+const table = document.getElementById("mealyTable");
+const clearBtn = document.getElementById("clearHistory");
+const form = document.getElementById("loginForm");
+const resultBox = document.getElementById("resultBox");
+
+let bitCount = 0;
+let lastLength = 0;
+
+// Mealy live input
+input.addEventListener("input", () => {
+    let value = input.value;
+    value = value.replace(/[^01]/g, "");
+    input.value = value;
+
+    if (value.length < lastLength) {
+        table.innerHTML = "";
+        bitCount = 0;
+        lastLength = value.length;
+        return;
+    }
+
+    const bit = value[value.length - 1];
+    lastLength = value.length;
+
+    fetch("/live", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({bit})
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.locked) return;
+
+        bitCount++;
+        const row = document.createElement("tr");
+        row.innerHTML = `
+            <td>${bitCount}</td>
+            <td>${bit}</td>
+            <td>${data.messages.join(", ")}</td>
+        `;
+        table.appendChild(row);
+    });
+});
+
+// Moore login submit (NO reload)
+form.addEventListener("submit", (e) => {
+    e.preventDefault();
+
+    fetch("/submit", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ password: input.value })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.result.includes("LOCKED")) {
+            resultBox.innerHTML = `<div class="lock">${data.result}</div>`;
+        } else if (data.result.includes("SUCCESS")) {
+            resultBox.innerHTML = `<p class="success">${data.result}</p>`;
+        } else {
+            resultBox.innerHTML = `<p>${data.result}</p>`;
+        }
+
+        document.querySelector(".history tbody").innerHTML = data.history;
+    });
+});
+
+// Clear
+clearBtn.addEventListener("click", () => {
+    fetch("/clear", {method: "POST"})
+    .then(res => res.json())
+    .then(() => {
+        table.innerHTML = "";
+        bitCount = 0;
+        lastLength = 0;
+        resultBox.innerHTML = "";
+        document.querySelector(".history tbody").innerHTML = "";
+    });
+});
+</script>
+</body>
+</html>
